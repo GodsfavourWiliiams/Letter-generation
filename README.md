@@ -16,9 +16,19 @@ Open [http://localhost:3000](http://localhost:3000).
 - Editable offer letter content using Tiptap.
 - Basic formatting: undo, redo, bold, italic, underline, font size, alignment, and lists.
 - Dynamic tokens as custom inline Tiptap nodes.
-- Local signature image import with `URL.createObjectURL`.
-- Draggable and resizable absolute-positioned signature overlay using x/y coordinates.
-- Optional inline signature insertion into the Tiptap editor as an image.
+- Signature creation through a modal: typed, drawn, or image upload.
+- Draggable and resizable absolute-positioned signature placement using x/y coordinates.
+- Preview mode that resolves template tokens into mock employee-specific values.
+- Multiple page designs that change document chrome without changing template content.
+- Optional inline signature insertion into the Tiptap editor as an image for comparison.
+
+## Frontend Structure
+
+- `LetterTemplate`: owns the Tiptap JSON content and selected design id.
+- `LetterDesign`: owns page-level presentation such as branded header, footer, accent, and margins.
+- `SignatureAsset`: owns the local signature source, whether typed, drawn, or uploaded.
+- `SignaturePlacement`: owns the per-document x/y/width/height for placing a signature on the page.
+- `MockRecipient`: owns the values used by preview mode to resolve dynamic tokens.
 
 ## Prototype Boundaries
 

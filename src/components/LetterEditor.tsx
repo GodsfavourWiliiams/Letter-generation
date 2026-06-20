@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { JSONContent } from "@tiptap/react";
 import Color from "@tiptap/extension-color";
 import Image from "@tiptap/extension-image";
 import TextAlign from "@tiptap/extension-text-align";
@@ -8,27 +9,27 @@ import TextStyle from "@tiptap/extension-text-style";
 import Underline from "@tiptap/extension-underline";
 import { useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { Download, FileText, Send } from "lucide-react";
+import { Download, Eye, FileText, Pencil, Send } from "lucide-react";
 import { DocumentPage } from "@/components/DocumentPage";
 import { DynamicTokensPanel } from "@/components/DynamicTokensPanel";
 import { EditorToolbar } from "@/components/EditorToolbar";
+import { LetterDesignPanel } from "@/components/LetterDesignPanel";
+import { SignatureModal } from "@/components/SignatureModal";
 import { SignaturePanel } from "@/components/SignaturePanel";
+import { getDesignById, initialTemplate, letterDesigns } from "@/data/letter-designs";
+import { mockRecipient } from "@/data/mock-recipient";
 import { dynamicTokens } from "@/data/tokens";
-import { sampleLetterContent } from "@/data/sample-letter";
 import { DynamicTokenNode } from "@/lib/tiptap/dynamic-token";
 import { FontSize } from "@/lib/tiptap/font-size";
-
-export type SignatureState = {
-  src: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
+import type { EditorMode, LetterDesignId, SignatureAsset, SignatureState } from "@/types/letter-editor";
 
 export function LetterEditor() {
+  const [template, setTemplate] = useState(initialTemplate);
+  const [mode, setMode] = useState<EditorMode>("edit");
   const [signature, setSignature] = useState<SignatureState | null>(null);
-  const [lastObjectUrl, setLastObjectUrl] = useState<string | null>(null);
+  const [signatureModalOpen, setSignatureModalOpen] = useState(false);
+  const objectUrlsRef = useRef<Set<string>>(new Set());
+  const selectedDesign = useMemo(() => getDesignById(template.designId), [template.designId]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -49,7 +50,13 @@ export function LetterEditor() {
       }),
       DynamicTokenNode,
     ],
-    content: sampleLetterContent,
+    content: template.content,
+    onUpdate: ({ editor: activeEditor }) => {
+      setTemplate((current) => ({
+        ...current,
+        content: activeEditor.getJSON(),
+      }));
+    },
     editorProps: {
       attributes: {
         "aria-label": "Offer letter editor",
@@ -59,25 +66,35 @@ export function LetterEditor() {
 
   useEffect(() => {
     return () => {
-      if (lastObjectUrl) {
-        URL.revokeObjectURL(lastObjectUrl);
-      }
+      objectUrlsRef.current.forEach((objectUrl) => URL.revokeObjectURL(objectUrl));
     };
-  }, [lastObjectUrl]);
+  }, []);
 
-  const handleSignatureUpload = (file: File) => {
-    if (lastObjectUrl) {
-      URL.revokeObjectURL(lastObjectUrl);
+  useEffect(() => {
+    editor?.setEditable(mode === "edit");
+  }, [editor, mode]);
+
+  const handleDesignChange = (designId: LetterDesignId) => {
+    setTemplate((current) => ({
+      ...current,
+      designId,
+    }));
+  };
+
+  const handleSignatureAsset = (asset: SignatureAsset) => {
+    if (asset.src.startsWith("blob:")) {
+      objectUrlsRef.current.add(asset.src);
     }
 
-    const objectUrl = URL.createObjectURL(file);
-    setLastObjectUrl(objectUrl);
     setSignature({
-      src: objectUrl,
-      x: 142,
-      y: 760,
-      width: 210,
-      height: 86,
+      asset,
+      placement: {
+        assetId: asset.id,
+        x: selectedDesign.id === "modern" ? 520 : 128,
+        y: selectedDesign.id === "modern" ? 790 : 760,
+        width: 220,
+        height: 82,
+      },
     });
   };
 
@@ -86,7 +103,19 @@ export function LetterEditor() {
       return;
     }
 
-    editor.chain().focus().setImage({ src: signature.src, alt: "Imported signature" }).run();
+    setMode("edit");
+    editor.chain().focus().setImage({ src: signature.asset.src, alt: signature.asset.label }).run();
+  };
+
+  const removeSignature = () => {
+    setSignature((current) => {
+      if (current?.asset.src.startsWith("blob:")) {
+        URL.revokeObjectURL(current.asset.src);
+        objectUrlsRef.current.delete(current.asset.src);
+      }
+
+      return null;
+    });
   };
 
   return (
@@ -120,6 +149,13 @@ export function LetterEditor() {
             </div>
 
             <div className="flex items-center gap-3">
+              <button
+                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
+                onClick={() => setMode((current) => (current === "edit" ? "preview" : "edit"))}
+              >
+                {mode === "edit" ? <Eye size={18} /> : <Pencil size={18} />}
+                {mode === "edit" ? "Preview" : "Edit"}
+              </button>
               <button className="hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:flex">
                 <Download size={18} />
                 Export mock
@@ -134,28 +170,38 @@ export function LetterEditor() {
           </div>
 
           <div className="mt-4">
-            <EditorToolbar editor={editor} />
+            <EditorToolbar editor={mode === "edit" ? editor : null} />
           </div>
         </header>
 
         <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
           <section className="overflow-auto bg-paper-bg px-4 py-8 sm:px-8">
-            <DocumentPage editor={editor} signature={signature} onSignatureChange={setSignature} />
+            <DocumentPage
+              editor={editor}
+              content={template.content as JSONContent}
+              design={selectedDesign}
+              mode={mode}
+              recipientValues={mockRecipient}
+              signature={signature}
+              onSignatureChange={setSignature}
+            />
           </section>
 
           <aside className="border-l border-slate-200 bg-white">
             <div className="sticky top-0 max-h-screen overflow-auto">
-              <DynamicTokensPanel editor={editor} tokens={dynamicTokens} />
+              <LetterDesignPanel designs={letterDesigns} selectedDesignId={template.designId} onSelectDesign={handleDesignChange} />
+              <DynamicTokensPanel editor={mode === "edit" ? editor : null} tokens={dynamicTokens} />
               <SignaturePanel
                 signature={signature}
-                onUpload={handleSignatureUpload}
-                onRemove={() => setSignature(null)}
+                onOpenModal={() => setSignatureModalOpen(true)}
+                onRemove={removeSignature}
                 onInsertInline={insertInlineSignature}
               />
             </div>
           </aside>
         </div>
       </div>
+      <SignatureModal open={signatureModalOpen} onClose={() => setSignatureModalOpen(false)} onApply={handleSignatureAsset} />
     </main>
   );
 }
