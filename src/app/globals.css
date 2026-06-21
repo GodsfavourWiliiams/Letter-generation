@@ -32,11 +32,11 @@ select {
   outline: none;
   color: #102033;
   font-size: 16px;
-  line-height: 1.85;
+  line-height: 1.58;
 }
 
 .ProseMirror p {
-  margin: 0 0 0.85rem;
+  margin: 0 0 0.68rem;
 }
 
 .ProseMirror h1,
@@ -44,7 +44,7 @@ select {
 .ProseMirror h3 {
   line-height: 1.2;
   font-weight: 500;
-  margin: 1.3rem 0 1rem;
+  margin: 1.1rem 0 0.85rem;
 }
 
 .ProseMirror h1 {
@@ -64,6 +64,15 @@ select {
   display: inline-block;
   max-width: 220px;
   vertical-align: middle;
+}
+
+.ProseMirror .signature-anchor,
+.signature-anchor {
+  display: block;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
 }
 
 .ProseMirror .token-pill {
@@ -90,4 +99,36 @@ select {
 .ProseMirror-selectednode.token-pill {
   outline: 2px solid #f25a1d;
   outline-offset: 2px;
+}
+
+.editor-link {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: white !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-page {
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  .print-page [data-testid="letter-page-canvas"] {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
 }

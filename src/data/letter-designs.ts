@@ -7,7 +7,12 @@ export const letterDesigns: LetterDesign[] = [
     name: "Classic Offer",
     description: "Clean document page with generous margins for editing.",
     pageClassName: "bg-white",
-    contentClassName: "px-[118px] py-[110px]",
+    contentStyle: {
+      paddingTop: 110,
+      paddingRight: 92,
+      paddingBottom: 110,
+      paddingLeft: 92,
+    },
     previewThumbnailClassName: "from-white to-white",
     chrome: {
       header: "none",
@@ -20,7 +25,12 @@ export const letterDesigns: LetterDesign[] = [
     name: "Page Financial",
     description: "Branded letterhead, footer strip, and a light side accent.",
     pageClassName: "bg-white",
-    contentClassName: "px-[118px] pb-[150px] pt-[230px]",
+    contentStyle: {
+      paddingTop: 230,
+      paddingRight: 92,
+      paddingBottom: 150,
+      paddingLeft: 92,
+    },
     previewThumbnailClassName: "from-orange-50 to-white",
     chrome: {
       header: "brand",
@@ -33,7 +43,12 @@ export const letterDesigns: LetterDesign[] = [
     name: "Modern Package",
     description: "Sparse layout inspired by generated employee previews.",
     pageClassName: "bg-white",
-    contentClassName: "px-[104px] pb-[120px] pt-[150px]",
+    contentStyle: {
+      paddingTop: 150,
+      paddingRight: 92,
+      paddingBottom: 120,
+      paddingLeft: 92,
+    },
     previewThumbnailClassName: "from-slate-50 to-white",
     chrome: {
       header: "none",

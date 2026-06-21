@@ -1,31 +1,94 @@
 "use client";
 
-import { PointerEvent, useRef } from "react";
+import { PointerEvent, RefObject, useEffect, useRef, useState } from "react";
+import { LETTER_PAGE_HEIGHT, LETTER_PAGE_WIDTH } from "@/lib/letter/page-geometry";
+import { SIGNATURE_ANCHOR_ID } from "@/lib/tiptap/signature-anchor";
 import type { SignatureState } from "@/types/letter-editor";
 
-type DraggableSignatureProps = {
+type AnchoredSignatureProps = {
+  pageRef: RefObject<HTMLDivElement | null>;
   signature: SignatureState;
+  pageScale: number;
   readonly?: boolean;
   onChange: (signature: SignatureState) => void;
+};
+
+type AnchorPoint = {
+  x: number;
+  y: number;
 };
 
 type ActiveInteraction =
   | {
       type: "drag";
       startPointer: { x: number; y: number };
-      startBox: { x: number; y: number; width: number; height: number };
+      startPlacement: { offsetX: number; offsetY: number; width: number; height: number };
     }
   | {
       type: "resize";
       startPointer: { x: number; y: number };
-      startBox: { x: number; y: number; width: number; height: number };
+      startPlacement: { offsetX: number; offsetY: number; width: number; height: number };
     };
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-export function DraggableSignature({ signature, readonly = false, onChange }: DraggableSignatureProps) {
+export function AnchoredSignature({ pageRef, signature, pageScale, readonly = false, onChange }: AnchoredSignatureProps) {
   const activeRef = useRef<ActiveInteraction | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const [anchorPoint, setAnchorPoint] = useState<AnchorPoint | null>(null);
+
+  useEffect(() => {
+    const page = pageRef.current;
+
+    if (!page) {
+      return;
+    }
+
+    const updateAnchor = () => {
+      const anchor = page.querySelector<HTMLElement>(
+        `[data-signature-anchor="${signature.placement.anchorId || SIGNATURE_ANCHOR_ID}"]`,
+      );
+
+      if (!anchor) {
+        setAnchorPoint(null);
+        return;
+      }
+
+      const pageRect = page.getBoundingClientRect();
+      const anchorRect = anchor.getBoundingClientRect();
+      const safeScale = pageScale || 1;
+
+      setAnchorPoint({
+        x: (anchorRect.left - pageRect.left) / safeScale,
+        y: (anchorRect.top - pageRect.top) / safeScale,
+      });
+    };
+
+    updateAnchor();
+
+    const resizeObserver = new ResizeObserver(updateAnchor);
+    const mutationObserver = new MutationObserver(updateAnchor);
+
+    resizeObserver.observe(page);
+    mutationObserver.observe(page, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [pageRef, pageScale, signature.placement.anchorId]);
+
+  if (!anchorPoint) {
+    return null;
+  }
+
+  const left = anchorPoint.x + signature.placement.offsetX;
+  const top = anchorPoint.y + signature.placement.offsetY;
 
   const finishInteraction = (event?: PointerEvent<HTMLDivElement>) => {
     if (event?.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -37,37 +100,36 @@ export function DraggableSignature({ signature, readonly = false, onChange }: Dr
 
   const updatePlacement = (event: PointerEvent<HTMLDivElement>) => {
     const active = activeRef.current;
-    const element = boxRef.current;
-    const parent = element?.parentElement;
 
-    if (!active || !element || !parent) {
+    if (!active) {
       return;
     }
 
     event.preventDefault();
 
-    const dx = event.clientX - active.startPointer.x;
-    const dy = event.clientY - active.startPointer.y;
-    const parentWidth = parent.clientWidth;
-    const parentHeight = parent.clientHeight;
+    const safeScale = pageScale || 1;
+    const dx = (event.clientX - active.startPointer.x) / safeScale;
+    const dy = (event.clientY - active.startPointer.y) / safeScale;
 
     if (active.type === "drag") {
-      const x = clamp(active.startBox.x + dx, 0, parentWidth - active.startBox.width);
-      const y = clamp(active.startBox.y + dy, 0, parentHeight - active.startBox.height);
+      const nextOffsetX = active.startPlacement.offsetX + dx;
+      const nextOffsetY = active.startPlacement.offsetY + dy;
+      const boundedLeft = clamp(anchorPoint.x + nextOffsetX, 0, LETTER_PAGE_WIDTH - active.startPlacement.width);
+      const boundedTop = clamp(anchorPoint.y + nextOffsetY, 0, LETTER_PAGE_HEIGHT - active.startPlacement.height);
 
       onChange({
         ...signature,
         placement: {
           ...signature.placement,
-          x,
-          y,
+          offsetX: boundedLeft - anchorPoint.x,
+          offsetY: boundedTop - anchorPoint.y,
         },
       });
       return;
     }
 
-    const width = clamp(active.startBox.width + dx, 120, Math.min(380, parentWidth - active.startBox.x));
-    const height = clamp(active.startBox.height + dy, 44, Math.min(180, parentHeight - active.startBox.y));
+    const width = clamp(active.startPlacement.width + dx, 120, 380);
+    const height = clamp(active.startPlacement.height + dy, 44, 180);
 
     onChange({
       ...signature,
@@ -89,7 +151,7 @@ export function DraggableSignature({ signature, readonly = false, onChange }: Dr
     activeRef.current = {
       type: "drag",
       startPointer: { x: event.clientX, y: event.clientY },
-      startBox: { ...signature.placement },
+      startPlacement: { ...signature.placement },
     };
   };
 
@@ -104,20 +166,21 @@ export function DraggableSignature({ signature, readonly = false, onChange }: Dr
     activeRef.current = {
       type: "resize",
       startPointer: { x: event.clientX, y: event.clientY },
-      startBox: { ...signature.placement },
+      startPlacement: { ...signature.placement },
     };
   };
 
   return (
     <div
       ref={boxRef}
+      data-testid="signature-placement"
       className={[
         "group absolute z-20 rounded-md border border-transparent bg-white/5 p-1",
         readonly ? "" : "cursor-move touch-none select-none transition hover:border-orange-300 hover:bg-orange-50/40",
       ].join(" ")}
       style={{
-        left: signature.placement.x,
-        top: signature.placement.y,
+        left,
+        top,
         width: signature.placement.width,
         height: signature.placement.height,
       }}
@@ -130,9 +193,8 @@ export function DraggableSignature({ signature, readonly = false, onChange }: Dr
       }}
       aria-label="Draggable signature"
     >
-      {/* A plain img avoids Next image drag behavior and keeps pointer events on the wrapper only. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={signature.asset.src} alt={signature.asset.label} className="h-full w-full object-contain pointer-events-none" />
+      <img src={signature.asset.src} alt={signature.asset.label} className="pointer-events-none h-full w-full object-contain" />
 
       {!readonly ? (
         <>

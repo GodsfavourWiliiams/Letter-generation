@@ -67,6 +67,10 @@ export const sampleLetterContent: JSONContent = {
       content: [text("Sincerely,")],
     },
     {
+      type: "signatureAnchor",
+      attrs: { anchorId: "primary-signature" },
+    },
+    {
       type: "paragraph",
       content: [text("____________________________")],
     },

@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { JSONContent } from "@tiptap/react";
 import { EditorContent } from "@tiptap/react";
-import { DraggableSignature } from "@/components/DraggableSignature";
+import { AnchoredSignature } from "@/components/AnchoredSignature";
 import { PreviewDocumentContent } from "@/components/PreviewDocumentContent";
+import { LETTER_PAGE_HEIGHT, LETTER_PAGE_WIDTH } from "@/lib/letter/page-geometry";
 import type { EditorMode, LetterDesign, MockRecipient, SignatureState } from "@/types/letter-editor";
 
 type DocumentPageProps = {
@@ -15,6 +17,7 @@ type DocumentPageProps = {
   recipientValues: MockRecipient;
   signature: SignatureState | null;
   onSignatureChange: (signature: SignatureState | null) => void;
+  showMeta?: boolean;
 };
 
 export function DocumentPage({
@@ -25,38 +28,82 @@ export function DocumentPage({
   recipientValues,
   signature,
   onSignatureChange,
+  showMeta = true,
 }: DocumentPageProps) {
+  const measureRef = useRef<HTMLDivElement | null>(null);
+  const pageCanvasRef = useRef<HTMLDivElement | null>(null);
+  const [pageScale, setPageScale] = useState(1);
+
+  useEffect(() => {
+    const element = measureRef.current;
+
+    if (!element) {
+      return;
+    }
+
+    const updateScale = () => {
+      setPageScale(Math.min(1, element.clientWidth / LETTER_PAGE_WIDTH));
+    };
+
+    updateScale();
+
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="mx-auto w-fit">
-      <div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-        <span>{mode === "preview" ? "Recipient preview" : "Letter editor"}</span>
-        <span>{design.name}</span>
-      </div>
+    <div ref={measureRef} className="mx-auto w-full max-w-[816px]">
+      {showMeta ? (
+        <div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+          <span>{mode === "preview" ? "Recipient preview" : "Letter editor"}</span>
+          <span>{design.name}</span>
+        </div>
+      ) : null}
 
       <div
-        className={[
-          "relative min-h-[1056px] w-[816px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-sm border border-slate-200 shadow-page",
-          design.pageClassName,
-        ].join(" ")}
+        className="relative mx-auto"
+        style={{
+          width: LETTER_PAGE_WIDTH * pageScale,
+          height: LETTER_PAGE_HEIGHT * pageScale,
+        }}
       >
-        {design.chrome.header === "brand" ? <BrandedHeader /> : null}
-        {design.chrome.statusBadge ? <StatusBadge label={mode === "preview" ? "Preview" : design.chrome.statusBadge} /> : null}
-        {design.chrome.sideAccent ? <SideAccent /> : <div className="pointer-events-none absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-orange-100 via-white to-sky-100" />}
+        <div
+          ref={pageCanvasRef}
+          data-testid="letter-page-canvas"
+          className={[
+            "absolute left-0 top-0 overflow-hidden rounded-sm border border-slate-200 shadow-page",
+            design.pageClassName,
+          ].join(" ")}
+          style={{
+            width: LETTER_PAGE_WIDTH,
+            height: LETTER_PAGE_HEIGHT,
+            transform: `scale(${pageScale})`,
+            transformOrigin: "top left",
+          }}
+        >
+          {design.chrome.header === "brand" ? <BrandedHeader /> : null}
+          {design.chrome.statusBadge ? <StatusBadge label={mode === "preview" ? "Preview" : design.chrome.statusBadge} /> : null}
+          {design.chrome.sideAccent ? <SideAccent /> : <div className="pointer-events-none absolute inset-x-0 top-0 h-2 bg-gradient-to-r from-orange-100 via-white to-sky-100" />}
 
-        <div className={design.contentClassName}>
-          {mode === "preview" ? <PreviewDocumentContent content={content} values={recipientValues} /> : <EditorContent editor={editor} />}
-        </div>
-
-        {signature ? (
-          <DraggableSignature signature={signature} readonly={mode === "preview"} onChange={onSignatureChange} />
-        ) : (
-          <div className="pointer-events-none absolute bottom-[180px] left-[118px] w-[250px] border-t border-dashed border-slate-300 pt-3 text-xs font-medium uppercase tracking-[0.18em] text-slate-300">
-            Signature area
+          <div style={design.contentStyle}>
+            {mode === "preview" ? <PreviewDocumentContent content={content} values={recipientValues} /> : <EditorContent editor={editor} />}
           </div>
-        )}
 
-        {design.chrome.footer === "regulatory" ? <RegulatoryFooter /> : null}
-        {design.chrome.footer === "minimal" ? <MinimalFooter /> : null}
+          {signature ? (
+            <AnchoredSignature
+              pageRef={pageCanvasRef}
+              signature={signature}
+              pageScale={pageScale}
+              readonly={mode === "preview"}
+              onChange={onSignatureChange}
+            />
+          ) : null}
+
+          {design.chrome.footer === "regulatory" ? <RegulatoryFooter /> : null}
+          {design.chrome.footer === "minimal" ? <MinimalFooter /> : null}
+        </div>
       </div>
     </div>
   );

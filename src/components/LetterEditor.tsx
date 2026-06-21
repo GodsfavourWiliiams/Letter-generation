@@ -2,13 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSONContent } from "@tiptap/react";
-import Color from "@tiptap/extension-color";
-import Image from "@tiptap/extension-image";
-import TextAlign from "@tiptap/extension-text-align";
-import TextStyle from "@tiptap/extension-text-style";
-import Underline from "@tiptap/extension-underline";
 import { useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
 import { Download, Eye, FileText, Pencil, Send } from "lucide-react";
 import { DocumentPage } from "@/components/DocumentPage";
 import { DynamicTokensPanel } from "@/components/DynamicTokensPanel";
@@ -19,8 +13,8 @@ import { SignaturePanel } from "@/components/SignaturePanel";
 import { getDesignById, initialTemplate, letterDesigns } from "@/data/letter-designs";
 import { mockRecipient } from "@/data/mock-recipient";
 import { dynamicTokens } from "@/data/tokens";
-import { DynamicTokenNode } from "@/lib/tiptap/dynamic-token";
-import { FontSize } from "@/lib/tiptap/font-size";
+import { SIGNATURE_ANCHOR_ID } from "@/lib/tiptap/signature-anchor";
+import { letterEditorExtensions } from "@/lib/tiptap/extensions";
 import type { EditorMode, LetterDesignId, SignatureAsset, SignatureState } from "@/types/letter-editor";
 
 export function LetterEditor() {
@@ -33,23 +27,7 @@ export function LetterEditor() {
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-      }),
-      Underline,
-      TextStyle,
-      Color,
-      FontSize,
-      Image.configure({
-        inline: true,
-        allowBase64: true,
-      }),
-      TextAlign.configure({
-        types: ["heading", "paragraph"],
-      }),
-      DynamicTokenNode,
-    ],
+    extensions: letterEditorExtensions,
     content: template.content,
     onUpdate: ({ editor: activeEditor }) => {
       setTemplate((current) => ({
@@ -90,8 +68,9 @@ export function LetterEditor() {
       asset,
       placement: {
         assetId: asset.id,
-        x: selectedDesign.id === "modern" ? 520 : 128,
-        y: selectedDesign.id === "modern" ? 790 : 760,
+        anchorId: SIGNATURE_ANCHOR_ID,
+        offsetX: 36,
+        offsetY: -62,
         width: 220,
         height: 82,
       },
@@ -117,6 +96,43 @@ export function LetterEditor() {
       return null;
     });
   };
+
+  const downloadPreviewPdf = () => {
+    window.print();
+  };
+
+  if (mode === "preview") {
+    return (
+      <main className="print-page min-h-screen bg-paper-bg px-4 py-8 text-ink sm:px-8">
+        <div className="no-print fixed right-5 top-5 z-40 flex gap-2">
+          <button
+            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-panel ring-1 ring-slate-200 transition hover:bg-slate-50"
+            onClick={downloadPreviewPdf}
+          >
+            <Download size={16} />
+            Download PDF
+          </button>
+          <button
+            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-panel ring-1 ring-slate-200 transition hover:bg-slate-50"
+            onClick={() => setMode("edit")}
+          >
+            <Pencil size={16} />
+            Back to edit
+          </button>
+        </div>
+        <DocumentPage
+          editor={editor}
+          content={template.content as JSONContent}
+          design={selectedDesign}
+          mode={mode}
+          recipientValues={mockRecipient}
+          signature={signature}
+          onSignatureChange={setSignature}
+          showMeta={false}
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-[#f2f4f7] text-ink">
@@ -151,10 +167,10 @@ export function LetterEditor() {
             <div className="flex items-center gap-3">
               <button
                 className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
-                onClick={() => setMode((current) => (current === "edit" ? "preview" : "edit"))}
+                onClick={() => setMode("preview")}
               >
-                {mode === "edit" ? <Eye size={18} /> : <Pencil size={18} />}
-                {mode === "edit" ? "Preview" : "Edit"}
+                <Eye size={18} />
+                Preview
               </button>
               <button className="hidden items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 sm:flex">
                 <Download size={18} />
@@ -175,7 +191,7 @@ export function LetterEditor() {
         </header>
 
         <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <section className="overflow-auto bg-paper-bg px-4 py-8 sm:px-8">
+          <section className="overflow-auto bg-paper-bg">
             <DocumentPage
               editor={editor}
               content={template.content as JSONContent}

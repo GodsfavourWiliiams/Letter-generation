@@ -14,8 +14,11 @@ export type SignatureAsset = {
 
 export type SignaturePlacement = {
   assetId: string;
-  x: number;
-  y: number;
+  // Coordinates are stored as offsets from a document anchor, not absolute screen or page pixels.
+  // The anchor moves with the signing block when letter text reflows.
+  anchorId: string;
+  offsetX: number;
+  offsetY: number;
   width: number;
   height: number;
 };
@@ -32,7 +35,12 @@ export type LetterDesign = {
   name: string;
   description: string;
   pageClassName: string;
-  contentClassName: string;
+  contentStyle: {
+    paddingTop: number;
+    paddingRight: number;
+    paddingBottom: number;
+    paddingLeft: number;
+  };
   previewThumbnailClassName: string;
   chrome: {
     header: "none" | "brand";
